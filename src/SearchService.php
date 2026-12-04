@@ -3,6 +3,9 @@
 namespace Kompo\Searchbar;
 
 use Kompo\Core\KompoAction;
+use Kompo\Searchbar\Conditions\ConditionApplier;
+use Kompo\Searchbar\Conditions\ConditionGroup;
+use Kompo\Searchbar\Conditions\EvaluationContext;
 use Kompo\Searchbar\Components\SearchbarIds;
 use Kompo\Searchbar\Searchable\Searchable;
 use Kompo\Searchbar\SearchItems\Rules\FilterableRule;
@@ -11,7 +14,7 @@ use Kompo\Searchbar\SearchItems\Stores\SearchStore;
 use Kompo\Searchbar\SearchItems\Stores\SessionStore;
 use Kompo\Searchbar\SearchItems\Stores\TableStore;
 
-class SearchService
+class SearchService implements EvaluationContext
 {
     const DEFAULT_KEY = 'default';
 
@@ -181,11 +184,23 @@ class SearchService
         // There the full-text rules require every word. Only while these rules apply (counts reuse the rules).
         $query = $this->withStrictFullText(
             static::hasOwnOrders($baseQuery) || static::sortedByHeader($state),
-            fn() => $rules->reduce(fn($query, $rule) => $rule->query($query), $baseQuery),
+            fn() => ConditionApplier::apply($baseQuery, ConditionGroup::all(...$rules->values())),
         );
 
         // Unique last key: tied rows otherwise repeat or vanish across LIMIT/OFFSET pages and export chunks.
         return $query->orderBy($query->getModel()->getQualifiedKeyName())->with($searchableEntity->getEagerRelationsKeys());
+    }
+
+    /** The searchable of the stored state's results (EvaluationContext). */
+    public function searchable(): ?Searchable
+    {
+        return $this->getStore()->getState()->getSearchableInstanceForResultsPanel();
+    }
+
+    /** The signed-in user's current team, read only when a "this team" rule applies. */
+    public function teamId(): ?int
+    {
+        return function_exists('currentTeamId') ? currentTeamId() : null;
     }
 
     /** True while getQuery() applies the rules of a sorted query: full-text rules then require every word, unranked. */
@@ -304,13 +319,9 @@ class SearchService
 
         // Counts the rows the results panel lists: getQuery() on a baseSearchQuery() with its own order requires every
         // word (the header sort is left out: the entity list is the navbar's, never header-sorted).
-        $query = $this->withStrictFullText(static::hasOwnOrders($baseQuery), fn() => collect($rules)->reduce(function($query, $rule) use ($model) {
-            if ($rule instanceof FilterableRule) {
-                $rule->setSearchable($model);
-            }
+        $rules = collect($rules)->each(fn($rule) => $rule instanceof FilterableRule ? $rule->setSearchable($model) : null);
 
-            return $rule->query($query);
-        }, $baseQuery));
+        $query = $this->withStrictFullText(static::hasOwnOrders($baseQuery), fn() => ConditionApplier::apply($baseQuery, ConditionGroup::all(...$rules->values())));
 
         return $this->cappedCount($query);
     }

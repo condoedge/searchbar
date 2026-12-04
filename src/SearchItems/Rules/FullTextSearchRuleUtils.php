@@ -296,11 +296,10 @@ trait FullTextSearchRuleUtils
         );
     }
 
-    /** Every word required (a sorted table): the rule's search service is applying the rules of such a query. */
+    /** Every word required (a sorted table): the rule's evaluation context is applying the rules of such a query. */
     protected function strictFullText(): bool
     {
-        return method_exists($this, 'hasContext') && $this->hasContext()
-            && method_exists($this->getContext(), 'isStrictFullText') && $this->getContext()->isStrictFullText();
+        return method_exists($this, 'evaluationContext') && (bool) $this->evaluationContext()?->isStrictFullText();
     }
 
     protected function selectsRelevance($query): bool

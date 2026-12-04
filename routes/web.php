@@ -29,6 +29,8 @@ Route::prefix('searchstate')->middleware(config('searchbar.route-middleware', ['
     // A table's "Views" menu and column headers (HasSearchbarViews, HasSearchbarColumnHeaders).
     Route::post('load-favorite',       [SearchStateController::class, 'loadFavorite'])->name('searchstate.load-favorite');
     Route::post('column-filter',       [SearchStateController::class, 'columnFilter'])->name('searchstate.column-filter');
+    // A ConditionField's change (add, remove, a row's filter or operator): its editor rendered again.
+    Route::post('condition-field',     \Kompo\Searchbar\Http\Controllers\ConditionFieldController::class)->name('searchbar.condition-field');
     Route::post('execute-custom-filterable-function',    [SearchStateController::class, 'executeCustomFilterableFunction'])->name('searchstate.execute-custom-filterable-function');
 });
 

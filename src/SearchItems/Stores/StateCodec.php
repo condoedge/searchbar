@@ -202,14 +202,18 @@ final class StateCodec
     /** [rules, dropped ([key, reason] each)] of $items rebuilt for $state's entity (else the default results entity). */
     protected static function rebuildRules(array $items, SearchState $state): array
     {
+        return $items ? static::rebuildRulesFor($items, $state->getSearchableInstanceForResultsPanel()) : [collect(), []];
+    }
+
+    /** [rules, dropped] of stored rule $items rebuilt through $searchable's filterables and premade rules. */
+    public static function rebuildRulesFor(array $items, ?Searchable $searchable): array
+    {
         $rules = collect();
         $dropped = [];
 
         if (!$items) {
             return [$rules, $dropped];
         }
-
-        $searchable = $state->getSearchableInstanceForResultsPanel();
         // Built once for this state (each call builds them all again), not kept beyond it: getFilterable() assigns the
         // rule it renders to its filterable (a select-scope's label reads it), rules sharing one would show each other's.
         $filterables = null;

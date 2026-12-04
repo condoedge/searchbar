@@ -58,7 +58,13 @@ trait SearchKomponentUtils
     public function searchbarRelationOptions($search = null)
     {
         $key = request('searchbar_filter');
-        $filterable = is_string($key) && $key !== '' ? $this->searchableInstance?->filterable($key) : null;
+
+        return static::relationOptionsOf(is_string($key) && $key !== '' ? $this->searchableInstance?->filterable($key) : null, $search);
+    }
+
+    /** The options of $filterable's server-search select matching the typed $search ([] below the select's minimum). */
+    public static function relationOptionsOf($filterable, $search): array
+    {
         $entityType = $filterable instanceof FilterableColumn && $filterable->getInputType()->offersOptions()
             ? $filterable->getEntityType()
             : null;

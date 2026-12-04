@@ -26,6 +26,9 @@ class SearchbarServiceProvider extends ServiceProvider
             return new (config('searchbar.searchstate_model'));
         });
 
+        $this->app->singleton(\Kompo\Searchbar\Conditions\Contracts\ConditionEvaluatorContract::class, \Kompo\Searchbar\Conditions\SearchbarConditionEvaluator::class);
+        $this->app->singleton(\Kompo\Searchbar\Conditions\Contracts\ConditionFieldContract::class, \Kompo\Searchbar\Conditions\SearchbarConditionField::class);
+
         $this->booted(function () {
             \Route::middleware('web')->group(__DIR__ . '/../routes/web.php');
         });

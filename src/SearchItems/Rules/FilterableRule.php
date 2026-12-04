@@ -18,7 +18,7 @@ abstract class FilterableRule extends Rule
 
     public function getFilterable(Searchable $searchable = null)
     {
-        $searchable = $searchable ?? $this->searchable ?? $this->getState()->getSearchableInstanceForResultsPanel();
+        $searchable = $searchable ?? $this->searchable ?? $this->evaluationContext()?->searchable();
 
         if (!$searchable) {
             return null;

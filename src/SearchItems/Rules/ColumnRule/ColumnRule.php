@@ -113,13 +113,10 @@ class ColumnRule extends FilterableRule
         };
     }
 
-    /**
-     * The rule's filterable, or null when it can't be resolved: without a searchable or a context (a rule built on
-     * its own) getFilterable() reads the context's state.
-     */
+    /** The rule's filterable, or null without a searchable or an evaluation context (a rule built on its own). */
     protected function resolvedFilterable()
     {
-        return $this->searchable !== null || $this->hasContext() ? $this->getFilterable() : null;
+        return $this->getFilterable();
     }
 
     public function visualValue()
