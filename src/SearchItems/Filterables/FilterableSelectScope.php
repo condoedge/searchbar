@@ -90,11 +90,11 @@ class FilterableSelectScope extends Filterable
         return false;
     }
 
-    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null)
+    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null, bool $inForm = false)
     {
         // Same select as the column pills: not clipped by the pill row, above the search panel.
         return \Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\FilterableColumnTypeEnum::SELECT
-            ->inlineSelect(_Select()->default($value), $name, $this->optionsScopes()->toArray())
+            ->inlineSelect(_Select()->default($value), $name, $this->optionsScopes()->toArray(), inForm: $inForm)
             ->when($onApply, fn($el) => $el->onChange($onApply));
     }
 

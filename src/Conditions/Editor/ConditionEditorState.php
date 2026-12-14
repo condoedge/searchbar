@@ -123,10 +123,10 @@ final class ConditionEditorState
         return $this;
     }
 
-    /** A rule on the first filter, without a value yet (it filters nothing until it gets one). */
+    /** A rule waiting for its filter: it filters nothing until it gets one, and a value. */
     protected function newRule(): array
     {
-        return $this->ruleOn(array_key_first($this->filterables()));
+        return $this->ruleOn(null);
     }
 
     protected function ruleOn(?string $key, ?string $id = null): array

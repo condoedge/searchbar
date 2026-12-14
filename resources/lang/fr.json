@@ -22,6 +22,7 @@
 	"filter.condition-no-filter": "Aucun filtre",
 	"filter.condition-of-rules": "des règles suivantes",
 	"filter.condition-or": "ou",
+	"filter.condition-pick-filter": "Choisir un filtre",
 	"filter.condition-remove-group": "Retirer ce groupe",
 	"filter.contains": "Contient",
 	"filter.contains.with-value": "Contient : :value",

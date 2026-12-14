@@ -111,11 +111,25 @@ final class Condition implements ConditionContract
     protected static function hasRule(array $rules): bool
     {
         foreach ($rules as $rule) {
-            if (($rule['t'] ?? null) !== 'group' || static::hasRule($rule['rules'] ?? [])) {
+            $filters = match ($rule['t'] ?? null) {
+                'group' => static::hasRule($rule['rules'] ?? []),
+                'filter' => !static::isBlank($rule['value'] ?? null),
+                default => true,
+            };
+
+            if ($filters) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** No value yet (a row just added, a range emptied): it filters nothing, as ColumnRule::isPendingValue(). */
+    protected static function isBlank($value): bool
+    {
+        $blank = fn ($v) => $v === null || (is_string($v) && trim($v) === '');
+
+        return is_array($value) ? collect($value)->every($blank) : $blank($value);
     }
 }

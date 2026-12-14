@@ -182,11 +182,11 @@ class FilterableColumn extends Filterable
         ], true);
     }
 
-    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null)
+    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null, bool $inForm = false)
     {
         [$options, $serverSearch] = $this->selectOptions($value);
 
-        return $this->getInputType()->inlineInput($name, $onApply, $value, $options, $operator, $serverSearch);
+        return $this->getInputType()->inlineInput($name, $onApply, $value, $options, $operator, $serverSearch, $inForm);
     }
 
     public function normalizeInlineValue($value, $operator = null)

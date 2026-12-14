@@ -96,9 +96,9 @@ class FilterableMultipleColumnText extends Filterable
         return true;
     }
 
-    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null)
+    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null, bool $inForm = false)
     {
-        return FilterableColumnTypeEnum::TEXT->inlineInput($name, $onApply, is_array($value) ? null : $value);
+        return FilterableColumnTypeEnum::TEXT->inlineInput($name, $onApply, is_array($value) ? null : $value, inForm: $inForm);
     }
 
     public function normalizeInlineValue($value, $operator = null)

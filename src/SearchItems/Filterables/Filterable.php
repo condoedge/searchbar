@@ -200,8 +200,9 @@ abstract class Filterable extends SearchItem
     /**
      * The input of the pill editor, named $name and prefilled with $value.
      * @param \Closure|null $onApply for inputs that apply on change (date pickers): the save interaction
+     * @param bool $inForm a field of a form (the condition editor) rather than a pill: see inlineInput()
      */
-    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null)
+    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null, bool $inForm = false)
     {
         return null;
     }

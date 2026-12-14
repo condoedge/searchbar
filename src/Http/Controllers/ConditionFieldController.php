@@ -13,10 +13,11 @@ class ConditionFieldController
 {
     public function __invoke()
     {
-        $name = request('name');
-        $model = request('model');
-        $action = request('action');
-        $path = request('path') ?? '';
+        // From the query string only: the body is the host form, whose fields may use any name.
+        $name = request()->query('cf_name');
+        $model = request()->query('cf_model');
+        $action = request()->query('cf_action');
+        $path = request()->query('cf_path') ?? '';
 
         if (!is_string($name) || $name === '' || !is_string($model) || !in_array($action, ConditionEditorState::ACTIONS, true)
             || !is_string($path) || !preg_match('/^(\d+(-\d+)*)?$/', $path)) {

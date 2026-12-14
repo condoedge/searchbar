@@ -78,7 +78,7 @@ final class ConditionEditor
             $this->action(
                 _Select()->name($this->state->ruleField($path, 'key'), false)
                     ->options(collect($this->state->filterables())->map(fn ($f) => __((string) $f->getFilterName()))->all())
-                    ->value($rule['key'] ?? null)->class('!mb-0 w-48'),
+                    ->value($rule['key'] ?? null)->placeholder('filter.condition-pick-filter')->class('!mb-0 w-48'),
                 'sync', $path, 'onChange',
             ),
             !$operator ? null : $this->action(
@@ -98,7 +98,7 @@ final class ConditionEditor
             return null;
         }
 
-        $editor = $filterable->getInlineEditor($this->state->ruleField($path, 'value'), $rule['value'] ?? null, $operator);
+        $editor = $filterable->getInlineEditor($this->state->ruleField($path, 'value'), $rule['value'] ?? null, $operator, inForm: true);
 
         // A relation select searching on the server asks the host komponent (HasConditionField), which needs the model.
         if ($editor && is_array($payload = $editor->config('ajaxPayload'))) {
@@ -108,10 +108,13 @@ final class ConditionEditor
         return $editor;
     }
 
-    /** $el posts the form and $action for $path, and its answer replaces the editor. */
+    /**
+     * $el posts the form and $action for $path, and its answer replaces the editor. The parameters go in the query
+     * string, prefixed: the host form's own fields (a "name") come in the body, which Laravel reads first.
+     */
     protected function action($el, string $action, string $path, string $on = 'onClick')
     {
-        $params = ['name' => $this->state->name, 'model' => get_class($this->state->searchable), 'action' => $action, 'path' => $path];
+        $params = ['cf_name' => $this->state->name, 'cf_model' => get_class($this->state->searchable), 'cf_action' => $action, 'cf_path' => $path];
 
         return $el->{$on}(fn ($e) => $e->post(self::ROUTE, $params)->withAllFormValues()->inPanel(static::panelId($this->state->name)));
     }

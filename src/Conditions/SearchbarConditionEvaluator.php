@@ -130,6 +130,11 @@ class SearchbarConditionEvaluator implements ConditionEvaluatorContract
                 continue;
             }
 
+            // A row still waiting for its filter (the editor's new row) filters nothing, as a row without a value.
+            if (($item['t'] ?? null) === 'filter' && blank($item['key'] ?? null)) {
+                continue;
+            }
+
             [$rules, $dropped] = StateCodec::rebuildRulesFor([$item], $searchable);
 
             foreach ($dropped as $drop) {
