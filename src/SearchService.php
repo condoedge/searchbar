@@ -22,7 +22,7 @@ class SearchService implements EvaluationContext
     const HEADER_SORT_ATTRIBUTE = 'searchbar.header-sort';
 
     // What a state change changed: which navbar komponents it refreshes (refreshTargets()).
-    /** A pill, option chip, toggle, custom filters row or rule form: the rules. */
+    /** A pill, option chip, toggle or the custom filters: the rules. */
     const CHANGE_RULES = 'rules';
     /** A "Search by" chip: the rules, and it may consume the typed text. */
     const CHANGE_TEXT_TO_RULE = 'chip';
@@ -42,6 +42,7 @@ class SearchService implements EvaluationContext
     // The komponent every change refreshes (a table), null for the navbar (refreshTargets() picks its parts).
     protected ?string $refreshTarget = null;
     protected bool $strictFullText = false;
+    protected bool $evaluatesConditions = false;
     // The request that drew the current store key (isFreshStoreKey()), null for a key given.
     protected ?\WeakReference $freshKeyRequest = null;
 
@@ -50,6 +51,23 @@ class SearchService implements EvaluationContext
         $this->key = $key;
 
         $this->setStoreKey();
+    }
+
+    /**
+     * The service of a stored condition's filters: the searchables offer it their conditionFilterables() too. A flag, not
+     * the key: a request names its key.
+     */
+    public static function forConditions(): self
+    {
+        $service = new self('conditions');
+        $service->evaluatesConditions = true;
+
+        return $service;
+    }
+
+    public function evaluatesConditions(): bool
+    {
+        return $this->evaluatesConditions;
     }
 
     // A signed chip rule and a queued export's table serialize their service: not the WeakReference (it can't be).
@@ -407,7 +425,7 @@ class SearchService implements EvaluationContext
 
     /**
      * The komponent every change of this state refreshes: a table (HasSearchbarFilters, or the custom filters modal
-     * and rule forms opened by one), else null (or the navbar's own id): the navbar, whose parts refreshTargets() picks.
+     * opened by one), else null (or the navbar's own id): the navbar, whose parts refreshTargets() picks.
      */
     public function setRefreshTarget(?string $komponentId): SearchService
     {

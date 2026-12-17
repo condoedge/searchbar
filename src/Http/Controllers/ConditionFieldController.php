@@ -25,7 +25,7 @@ class ConditionFieldController
         }
 
         try {
-            $state = ConditionEditorState::fromRequest($name, $model)->apply($action, $path);
+            $state = ConditionEditorState::fromRequest($name, $model, (bool) request()->query('cf_search'))->apply($action, $path);
         } catch (InvalidConditionException) {
             abort(422);
         }

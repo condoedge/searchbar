@@ -4,6 +4,9 @@ namespace Kompo\Searchbar\SearchItems\Filterables\FilterableColumn;
 
 class FilterableTranslatableColumn extends FilterableColumn
 {
+    /** Only the current language is read: a text written in another one would count as empty. */
+    protected bool $allowsEmpty = false;
+
     public function getRuleInstance($params)
     {
         $column = $this->getColumn();

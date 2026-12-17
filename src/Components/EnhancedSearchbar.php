@@ -115,7 +115,7 @@ class EnhancedSearchbar extends Query
     {
         return RecentSearches::enabled() && $this->state
             && trim((string) $this->state->getSearch()) === ''
-            && $this->state->getFilterableRules()->isEmpty();
+            && $this->state->getCustomRules()->isEmpty();
     }
 
     protected function searchTooShort(): bool

@@ -11,6 +11,7 @@ use Kompo\Searchbar\Conditions\Contracts\EvaluationScope;
 use Kompo\Searchbar\Conditions\Contracts\InvalidConditionException;
 use Kompo\Searchbar\Searchable\Searchable;
 use Kompo\Searchbar\SearchItems\Rules\FilterableRule;
+use Kompo\Searchbar\SearchItems\Rules\GroupRule;
 use Kompo\Searchbar\SearchItems\Rules\PremadeRuleWrapper;
 use Kompo\Searchbar\SearchItems\Rules\TeamScopeRule;
 use Kompo\Searchbar\SearchItems\Stores\StateCodec;
@@ -74,24 +75,13 @@ class SearchbarConditionEvaluator implements ConditionEvaluatorContract
     {
         [$group, $validation] = $this->build($this->own($condition));
 
-        $text = $group ? $this->describeGroup($group) : '';
+        $text = $group ? (string) (new GroupRule($group))->describe() : '';
 
         if ($validation->missingFilters) {
             $text = trim($text . ' ' . __('filter.condition-missing', ['filters' => implode(', ', $validation->missingFilters)]));
         }
 
         return $text !== '' ? $text : __('filter.condition-no-filter');
-    }
-
-    protected function describeGroup(ConditionGroup $group, bool $nested = false): string
-    {
-        $parts = collect($group->items)
-            ->map(fn ($item) => $item instanceof ConditionGroup ? $this->describeGroup($item, true) : $item->describe())
-            ->filter(fn ($part) => is_string($part) && $part !== '');
-
-        $text = $parts->implode(' ' . __($group->match === ConditionGroup::ANY ? 'filter.condition-or' : 'filter.condition-and') . ' ');
-
-        return $nested && $parts->count() > 1 ? "({$text})" : $text;
     }
 
     /** A condition of another evaluator (a fake's) is read again from its stored form. */
@@ -110,7 +100,7 @@ class SearchbarConditionEvaluator implements ConditionEvaluatorContract
         }
 
         // A searchable hands its filterables a search service: one of its own, whose stored state no rule reads.
-        $searchable = $model::createWithContext(new SearchService('conditions'));
+        $searchable = $model::createWithContext(SearchService::forConditions());
         $missing = [];
         $errors = [];
 

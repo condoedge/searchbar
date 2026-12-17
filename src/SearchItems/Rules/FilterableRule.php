@@ -2,6 +2,7 @@
 
 namespace Kompo\Searchbar\SearchItems\Rules;
 
+use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\OperatorEnum;
 use Kompo\Searchbar\SearchItems\Rules\Rule;
 use Kompo\Searchbar\Searchable\Searchable;
 
@@ -67,7 +68,7 @@ abstract class FilterableRule extends Rule
         $fullValue = method_exists($this, 'visualValue') ? $this->visualValue() : null;
 
         // Long values (several options) pushed the search input out of view: truncated, full value on hover.
-        if ($filterable?->supportsInlineEdit()) {
+        if ($filterable?->supportsInlineEdit() && $this->hasValueToEdit()) {
             // A Link (inline spinner) rather than a clickable Flex, which showed kompo's full-screen spinner. The text
             // is truncated in its own span: on the flex link itself the ellipsis never showed and hid the edit icon.
             $contentEl = $this->stateAction(
@@ -202,6 +203,14 @@ abstract class FilterableRule extends Rule
     public function isPendingValue(): bool
     {
         return false;
+    }
+
+    /** False for an operator without a value ("is empty"): its pill has nothing to edit. */
+    public function hasValueToEdit(): bool
+    {
+        $operator = method_exists($this, 'getOperator') ? $this->getOperator() : null;
+
+        return !$operator instanceof OperatorEnum || $operator->needsValue();
     }
 
     /**

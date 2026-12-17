@@ -4,6 +4,7 @@ namespace Kompo\Searchbar\Conditions;
 
 use Kompo\Searchbar\Conditions\Contracts\ConditionContract;
 use Kompo\Searchbar\Conditions\Contracts\InvalidConditionException;
+use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\OperatorEnum;
 use Kompo\Searchbar\SearchItems\Stores\StateCodec;
 
 /**
@@ -23,9 +24,9 @@ final class Condition implements ConditionContract
 
     /**
      * v3 data, or a v2 searchbar state (a saved search: its entity, its rules and its text as the base filter).
-     * @throws InvalidConditionException on anything else, or groups malformed or nested deeper than MAX_DEPTH.
+     * @throws InvalidConditionException on anything else, or groups malformed or nested deeper than $maxDepth.
      */
-    public static function fromData(array $data): self
+    public static function fromData(array $data, int $maxDepth = ConditionGroup::MAX_DEPTH): self
     {
         if (($data['v'] ?? null) === StateCodec::VERSION) {
             return static::fromState($data);
@@ -36,7 +37,7 @@ final class Condition implements ConditionContract
         }
 
         $match = $data['match'] ?? ConditionGroup::ALL;
-        static::checkGroup($match, $data['rules'] ?? [], 1);
+        static::checkGroup($match, $data['rules'] ?? [], $maxDepth);
 
         return new self($data['model'], $match, array_values($data['rules'] ?? []));
     }
@@ -56,19 +57,20 @@ final class Condition implements ConditionContract
             $rules[] = ['t' => 'filter', 'key' => $model::getBaseFilterable(), 'value' => $search];
         }
 
-        static::checkGroup(ConditionGroup::ALL, $rules, 1);
+        static::checkGroup(ConditionGroup::ALL, $rules, ConditionGroup::MAX_DEPTH);
 
         return new self($model, ConditionGroup::ALL, $rules);
     }
 
-    protected static function checkGroup($match, $rules, int $depth): void
+    /** $levels: how many levels of groups may still start here, this one included. */
+    protected static function checkGroup($match, $rules, int $levels): void
     {
         if (!in_array($match, [ConditionGroup::ALL, ConditionGroup::ANY], true) || !is_array($rules)) {
             throw InvalidConditionException::notACondition('a group needs a match (all, any) and rules');
         }
 
-        if ($depth > ConditionGroup::MAX_DEPTH) {
-            throw InvalidConditionException::notACondition('groups nested more than ' . ConditionGroup::MAX_DEPTH . ' levels');
+        if ($levels < 1) {
+            throw InvalidConditionException::notACondition('too many nested groups');
         }
 
         foreach ($rules as $rule) {
@@ -77,7 +79,7 @@ final class Condition implements ConditionContract
             }
 
             if (($rule['t'] ?? null) === 'group') {
-                static::checkGroup($rule['match'] ?? null, $rule['rules'] ?? null, $depth + 1);
+                static::checkGroup($rule['match'] ?? null, $rule['rules'] ?? null, $levels - 1);
             }
         }
     }
@@ -113,7 +115,7 @@ final class Condition implements ConditionContract
         foreach ($rules as $rule) {
             $filters = match ($rule['t'] ?? null) {
                 'group' => static::hasRule($rule['rules'] ?? []),
-                'filter' => !static::isBlank($rule['value'] ?? null),
+                'filter' => !static::isBlank($rule['value'] ?? null) || static::filtersWithoutValue($rule),
                 default => true,
             };
 
@@ -123,6 +125,13 @@ final class Condition implements ConditionContract
         }
 
         return false;
+    }
+
+    protected static function filtersWithoutValue(array $rule): bool
+    {
+        $operator = is_numeric($rule['op'] ?? null) ? OperatorEnum::tryFrom((int) $rule['op']) : null;
+
+        return $operator !== null && !$operator->needsValue();
     }
 
     /** No value yet (a row just added, a range emptied): it filters nothing, as ColumnRule::isPendingValue(). */

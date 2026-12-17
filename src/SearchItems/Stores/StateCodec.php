@@ -4,9 +4,11 @@ namespace Kompo\Searchbar\SearchItems\Stores;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Kompo\Searchbar\Conditions\ConditionGroup;
 use Kompo\Searchbar\Searchable\Searchable;
 use Kompo\Searchbar\SearchItems\Filterables\Filterable;
 use Kompo\Searchbar\SearchItems\Rules\FilterableRule;
+use Kompo\Searchbar\SearchItems\Rules\GroupRule;
 use Kompo\Searchbar\SearchItems\Rules\PremadeRuleWrapper;
 use Kompo\Searchbar\SearchItems\Rules\Rule;
 use Kompo\Searchbar\SearchItems\Rules\UnusableRuleData;
@@ -30,6 +32,7 @@ use Kompo\Searchbar\SearchService;
  *   it applies to the viewer's current team (owner decision).
  * - A rule that can't be rebuilt is dropped and logged (searchbar.stored_rules_dropped, with the reason): a filter or
  *   premade key the searchable no longer declares, an operator the field doesn't offer, an undeclared scope...
+ * - A group ({"id":...,"t":"group","match":"any","rules":[...]}) holds filters and groups, as a stored condition's.
  * - Working states (session, remembered tables, a results page's link) keep pending pills, open editors, the header
  *   sort and the open flag; snapshots (favorites, shared views, recent searches, link copies) don't.
  * - Nothing else is read: a stored state that isn't v2 opens as no state.
@@ -84,11 +87,16 @@ final class StateCodec
         ], fn($value) => $value !== null));
     }
 
-    /** One rule as v2 data, or null when it isn't a premade rule or a filter with a key. */
+    /** One rule as v2 data, or null when it isn't a premade rule, a group or a filter with a key. */
     public static function encodeRule(Rule $rule, bool $snapshot = false): ?array
     {
         if ($rule instanceof PremadeRuleWrapper) {
             return ['id' => $rule->getId(), 't' => 'premade', 'key' => (string) $rule->getKey()];
+        }
+
+        if ($rule instanceof GroupRule) {
+            return ['id' => $rule->getId(), 't' => 'group', 'match' => $rule->group->match,
+                'rules' => array_values(array_filter(array_map(fn($item) => static::encodeRule($item, true), $rule->group->items)))];
         }
 
         $key = $rule instanceof FilterableRule ? $rule->getKeyReference() : null;
@@ -205,8 +213,11 @@ final class StateCodec
         return $items ? static::rebuildRulesFor($items, $state->getSearchableInstanceForResultsPanel()) : [collect(), []];
     }
 
-    /** [rules, dropped] of stored rule $items rebuilt through $searchable's filterables and premade rules. */
-    public static function rebuildRulesFor(array $items, ?Searchable $searchable): array
+    /**
+     * [rules, dropped] of stored rule $items rebuilt through $searchable's filterables and premade rules.
+     * $depth: how many groups hold the $items.
+     */
+    public static function rebuildRulesFor(array $items, ?Searchable $searchable, int $depth = 0): array
     {
         $rules = collect();
         $dropped = [];
@@ -232,11 +243,16 @@ final class StateCodec
                     throw new UnusableRuleData('no_entity');
                 }
 
-                if ($key === null || $key === '') {
-                    throw new UnusableRuleData('malformed');
-                }
+                if (($item['t'] ?? null) === 'group') {
+                    [$rule, $lost] = static::rebuildGroup($item, $searchable, $depth + 1);
+                    array_push($dropped, ...$lost);
 
-                if (($item['t'] ?? null) === 'premade') {
+                    if (!$rule) {
+                        continue;
+                    }
+                } elseif ($key === null || $key === '') {
+                    throw new UnusableRuleData('malformed');
+                } elseif (($item['t'] ?? null) === 'premade' && $depth === 0) {
                     $premades ??= $searchable->getPremadeRules()->keyBy(fn($premade) => (string) $premade->getKey());
                     $rule = $premades->get($key) ?? throw new UnusableRuleData('unknown_premade');
 
@@ -276,6 +292,28 @@ final class StateCodec
         }
 
         return [$rules, $dropped];
+    }
+
+    /**
+     * [rule, dropped] of a stored group: null when none of its filters is usable or has a value, the rule itself when
+     * only one is.
+     */
+    protected static function rebuildGroup(array $item, Searchable $searchable, int $depth): array
+    {
+        $match = $item['match'] ?? null;
+
+        if (!in_array($match, [ConditionGroup::ALL, ConditionGroup::ANY], true) || !is_array($item['rules'] ?? null)) {
+            throw new UnusableRuleData('malformed');
+        }
+
+        if ($depth > ConditionGroup::MAX_DEPTH) {
+            throw new UnusableRuleData('too_deep');
+        }
+
+        [$rules, $dropped] = static::rebuildRulesFor(array_values($item['rules']), $searchable, $depth);
+        $rules = $rules->reject(fn($rule) => $rule instanceof FilterableRule && $rule->isPendingValue())->values();
+
+        return [$rules->count() > 1 ? new GroupRule(new ConditionGroup($match, $rules->all())) : $rules->first(), $dropped];
     }
 
     /**

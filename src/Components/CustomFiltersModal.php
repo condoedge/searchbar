@@ -4,12 +4,16 @@ namespace Kompo\Searchbar\Components;
 
 use Condoedge\Utils\Kompo\Common\Modal;
 use Kompo\Core\KompoAction;
-use Kompo\Searchbar\Components\RuleForm\BaseRuleForm;
+use Kompo\Searchbar\Conditions\Condition;
+use Kompo\Searchbar\Conditions\ConditionGroup;
+use Kompo\Searchbar\Conditions\Editor\ConditionEditor;
+use Kompo\Searchbar\Conditions\Editor\ConditionEditorState;
+use Kompo\Searchbar\SearchItems\Stores\StateCodec;
 use Kompo\Searchbar\SearchService;
 
 /**
- * Every filter as a row (field, operator, value of the field's type), default-rule toggles, and "New filter" for
- * any field. Opened by the navbar search panel, or by a table (HasSearchbarFilters::getSearchbarCustomFiltersModal):
+ * The search's filters in the condition editor (rows of field, operator and value, in all/any groups), applied together
+ * by its button, and the default-rule toggles. Opened by the navbar search panel, or by a table (HasSearchbarFilters::getSearchbarCustomFiltersModal):
  * then it edits the table's state (serviceKey prop), refreshes the table (refresh_id prop) and keeps its entity.
  */
 class CustomFiltersModal extends Modal
@@ -17,9 +21,12 @@ class CustomFiltersModal extends Modal
     use SearchStateRequestUtils;
     use SearchKomponentUtils;
 
+    /** The posted condition: searchstate.set-condition. */
+    const FIELD = 'searchbar_condition';
+
     public $id = SearchbarIds::CUSTOM_FILTERS;
     protected $_Title = 'filter.filters';
-    public $class = 'max-w-2xl w-screen overflow-y-auto mini-scroll';
+    public $class = 'max-w-3xl w-screen overflow-y-auto mini-scroll';
     public $style = 'max-height: 95vh';
 
     public function created()
@@ -29,7 +36,7 @@ class CustomFiltersModal extends Modal
 
         $this->setSearchProps();
 
-        // What the rows, toggles and rule forms refresh after a change.
+        // What the filters and toggles refresh after a change.
         $this->searchService->setRefreshTarget($this->prop('refresh_id'));
     }
 
@@ -60,7 +67,8 @@ class CustomFiltersModal extends Modal
             // A table keeps its entity (back to its default rules); the navbar goes back to every entity.
             _ButtonOutlined('filter.reset-filter')->post($this->isForTable() ? 'searchstate.reset-rules' : 'searchstate.get-back', $this->searchService->stateParams())
                 ->withAllFormValues()->refresh($this->refreshAfter($this->isForTable() ? SearchService::CHANGE_RULES : SearchService::CHANGE_ENTITY)),
-            _Button('filter.new-rule')->selfGet('addRuleModal')->inModal(),
+            !$this->state->getSearchableEntity() ? null : _Button('filter.apply')->post('searchstate.set-condition', $this->searchService->stateParams())
+                ->withAllFormValues()->closeModal()->refresh($this->searchService->refreshTargets()),
         )->class('gap-4');
 	}
 
@@ -96,40 +104,32 @@ class CustomFiltersModal extends Modal
                             // The modal too: its rows and toggles belonged to the previous entity.
                             ->onChange(fn($e) => $e->post('searchstate.select-entity', $this->searchService->stateParams())->withAllFormValues()
                                 ->refresh($this->refreshAfter(SearchService::CHANGE_ENTITY)))
-                            ->overModal('search-in' . \Str::random(5) . time())
+                            ->overModal('search-in' . \Str::random(5) . time())->config(['floatingOptions' => true])
                             ->class('!mb-0 w-full')
                             ->col('col-md-6'),
                     ),
                 )->class('mb-4'),
-                $this->ruleRows($typeInstance),
+                !$typeInstance ? null : $this->conditionEditor(get_class($typeInstance)),
             ),
         );
     }
 
-    /**
-     * A row per filter, addressed by its rule's id (fields value_{id}, operator_{id}...; requests ?ruleId with the
-     * filter key and the state keys): positions shifted when rules changed elsewhere, and a row edited another rule.
-     */
-    protected function ruleRows($typeInstance)
+    protected function conditionEditor(string $model)
     {
-        $rows = $this->state->getFilterableRules()->map(function($r) use ($typeInstance) {
-            // A rule whose filter the entity no longer declares has no row (it made the modal crash).
-            $colInfo = rescue(fn() => $r->getFilterable($typeInstance), null, false);
+        $rules = $this->state->getCustomRules()->map(fn($rule) => StateCodec::encodeRule($rule, true))->filter()->values()->all();
 
-            return !$colInfo ? null : $this->rowRule(function($deleteButton) use ($r) {
-                return $deleteButton->post('searchstate.delete-rule', $this->searchService->stateParams(['ruleId' => $r->getId(), 'key' => $r->getKeyReference()]))
-                    ->withAllFormValues()->refresh($this->refreshAfter());
-            }, ...$colInfo->formRow($r, $r->getId()));
-        })->filter();
+        // Nothing but one group: it is the top one ("any" at the top is stored so).
+        $group = count($rules) === 1 && $rules[0]['t'] === 'group' ? $rules[0] : ['match' => ConditionGroup::ALL, 'rules' => $rules];
 
-        // Empty: what a filter is, not only "no filters" (its title keeps the existing key: hosts may override it).
-        return $rows->isEmpty()
-            ? _Rows(
-                _Sax('filter', 28)->class('text-greenmain opacity-60 mb-2'),
-                _Html('filter.no-custom-rules')->class('font-semibold text-greenmain'),
-                _Html('filter.no-custom-rules-hint')->class('text-sm text-gray-500'),
-            )->class('searchbar-custom-filters-empty items-center text-center bg-level5 bg-opacity-40 rounded-2xl p-6')
-            : _Rows($rows)->class('gap-y-4');
+        $state = ConditionEditorState::for(self::FIELD, $model, [
+            'v' => Condition::VERSION, 'model' => $model, 'match' => $group['match'], 'rules' => $group['rules'],
+        ], inSearch: true);
+
+        if (!$rules) {
+            $state->apply('add-rule', '');
+        }
+
+        return _Panel((new ConditionEditor($state))->render())->id(ConditionEditor::panelId(self::FIELD));
     }
 
     protected function rowRule($deleteButtonCallback, ...$inputs)
@@ -146,13 +146,5 @@ class CustomFiltersModal extends Modal
     public function footer()
     {
         return null;
-    }
-
-    public function addRuleModal()
-    {
-        return $this->instanciateSearchKomponent(BaseRuleForm::class, [
-            'serviceKey' => $this->serviceKey,
-            'refresh_id' => $this->prop('refresh_id'),
-        ]);
     }
 }

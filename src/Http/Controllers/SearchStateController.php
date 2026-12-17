@@ -4,6 +4,11 @@ namespace Kompo\Searchbar\Http\Controllers;
 
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
+use Kompo\Searchbar\Components\CustomFiltersModal;
+use Kompo\Searchbar\Conditions\Condition;
+use Kompo\Searchbar\Conditions\ConditionGroup;
+use Kompo\Searchbar\Conditions\Contracts\InvalidConditionException;
+use Kompo\Searchbar\Conditions\Editor\ConditionEditorState;
 use Kompo\Searchbar\Facades\SearchStateModel;
 use Kompo\Searchbar\SearchItems\Filterables\Filterable;
 use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\EntityType\RelationEntityType;
@@ -18,6 +23,7 @@ use Kompo\Searchbar\SearchItems\Rules\ScopeRule;
 use Kompo\Searchbar\SearchItems\Stores\RecentSearches;
 use Kompo\Searchbar\SearchItems\Stores\SearchState;
 use Kompo\Searchbar\SearchItems\Stores\SearchStore;
+use Kompo\Searchbar\SearchItems\Stores\StateCodec;
 use Kompo\Searchbar\SearchItems\Stores\TableStore;
 use Kompo\Searchbar\SearchService;
 
@@ -221,59 +227,37 @@ class SearchStateController extends Controller
         });
     }
 
-    /** Custom filters modal: the row's value (fields are named per rule, value_{id}). */
-    public function setRuleValue()
-    {
-        $this->mutate(fn() => $this->applyRuleValue());
-    }
-
-    protected function applyRuleValue()
-    {
-        [$id, $rule] = $this->ruleFromRequest();
-
-        if (!$rule instanceof FilterableRule) {
-            return false;
-        }
-
-        $value = Filterable::postedRuleField('value_', $id);
-
-        if ($rule instanceof ScopeRule) {
-            // The scope is called on the query: only one the filter declares (the value used to be any method name).
-            $filterable = $rule->getFilterable($this->searchableInstance);
-            $value = $filterable && method_exists($filterable, 'isAllowedScope') && $filterable->isAllowedScope($value) ? $value : null;
-        } elseif (($filterable = $rule->getFilterable($this->searchableInstance)) && method_exists($rule, 'getOperator')) {
-            $value = $filterable->normalizeInlineValue($value, $rule->getOperator());
-        }
-
-        // Not `if ($value)`: "0" is a value.
-        if ($value !== null && $value !== '' && $value !== []) {
-            $rule->setValue($value);
-
-            $this->state->replaceRule($id, $rule);
-        } else {
-            // If the value is empty, we remove the rule
-            $this->state->removeRule($id);
-        }
-    }
-
-    public function setRuleParam()
+    /**
+     * Custom filters modal: its filters and groups replace the state's, the premade rules stay. Rows without a value are
+     * left out. "Any" at the top becomes one group: the state's own rules all apply.
+     */
+    public function setCondition()
     {
         $this->mutate(function ($state) {
-            [$id, $rule] = $this->ruleFromRequest();
-
-            if (!$rule instanceof ScopeRule) {
+            if (!$this->searchableInstance || !request()->has(CustomFiltersModal::FIELD)) {
                 return false;
             }
 
-            $params = Filterable::postedRuleField('param_', $id);
-            $rule->setParams(collect((array) $params)->filter(fn($param) => is_null($param) || is_scalar($param))->values()->all());
+            try {
+                $condition = ConditionEditorState::fromRequest(CustomFiltersModal::FIELD, $state->getSearchableEntity(), inSearch: true)->data();
+                $any = $condition['match'] === ConditionGroup::ANY;
 
-            $state->replaceRule($id, $rule);
+                // Refused rather than cut: as a group it would be nested too deep.
+                $any && Condition::fromData($condition);
+            } catch (InvalidConditionException) {
+                abort(422);
+            }
+
+            [$rules] = StateCodec::rebuildRulesFor($any ? [['t' => 'group'] + $condition] : $condition['rules'], $this->searchableInstance);
+
+            $state->setRules($state->getDefaultRules()->concat($rules->reject(
+                fn($rule) => $rule instanceof PremadeRuleWrapper || ($rule instanceof FilterableRule && $rule->isPendingValue()),
+            )));
         });
     }
 
     /**
-     * @deprecated nothing renders it (option chips post toggle-section-rule, rule forms add their own rule): removed in
+     * @deprecated nothing renders it (option chips post toggle-section-rule): removed in
      * the next release.
      */
     public function addRule()
@@ -627,6 +611,12 @@ class SearchStateController extends Controller
             return false;
         }
 
+        if (!$rule->hasValueToEdit()) {
+            $this->state->replaceRule($id, $rule->setEditing(false));
+
+            return;
+        }
+
         $raw = Filterable::postedRuleField('inline_', $id);
         $value = $filterable->normalizeInlineValue($raw, method_exists($rule, 'getOperator') ? $rule->getOperator() : null);
 
@@ -732,25 +722,5 @@ class SearchStateController extends Controller
         }
 
         return $rule ? [$rule->getId(), $rule] : [null, null];
-    }
-
-    public function executeCustomFilterableFunction()
-    {
-        // A read: the methods that change the rule (setRuleOperator...) mutate it themselves (Filterable::updateRule()).
-        $this->readState();
-
-        [$id, $rule] = $this->ruleFromRequest();
-        $function = request('function');
-
-        if (!$rule instanceof FilterableRule) {
-            return null;
-        }
-
-        // Inputs rendered here refresh the komponent the modal was opened for (a komponent id, nothing else).
-        if (is_string(request('refresh')) && preg_match('/^[A-Za-z0-9_-]{1,100}$/', request('refresh'))) {
-            searchService($this->serviceKey)->setRefreshTarget(request('refresh'));
-        }
-
-        return $rule->getFilterable($this->searchableInstance)?->executeCustomMethod($function, $id);
     }
 }

@@ -33,6 +33,15 @@ trait SearchableModelUtils
 		return __('filter.' . strtolower(class_basename(static::class)));
 	}
 
+	/**
+	 * Filters offered to stored conditions only, never to a searchbar: they may read records the current user can't see.
+	 * @return Filterable[]
+	 */
+	public static function conditionFilterables()
+	{
+		return [];
+	}
+
     public function filterable($key): ?Filterable
 	{
 		return $this->decoratedFilterables()[$key] ?? null;
@@ -41,7 +50,9 @@ trait SearchableModelUtils
 	/** Each with this searchable's context and its own key (a select searching its options on the server names it). */
 	public function decoratedFilterables()
 	{
-		return collect(static::filterables())->map(function ($filterable, $key) {
+		$filterables = static::filterables() + ($this->hasContext() && $this->searchContextService->evaluatesConditions() ? static::conditionFilterables() : []);
+
+		return collect($filterables)->map(function ($filterable, $key) {
 			$filterable = $filterable->injectContext($this->searchContextService);
 
 			return $filterable instanceof Filterable ? $filterable->setFilterKey((string) $key) : $filterable;

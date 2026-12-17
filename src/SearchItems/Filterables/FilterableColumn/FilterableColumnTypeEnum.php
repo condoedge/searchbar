@@ -73,13 +73,6 @@ enum FilterableColumnTypeEnum: int
         };
     }
 
-    public function getOperatorOptionsParsed()
-    {
-        return collect($this->operatorOptions())->mapWithKeys(
-            fn($option) => [$option->value => __($option->label())]
-        )->toArray();
-    }
-
     public function defaultOperator()
     {
         return match ($this) {
@@ -133,7 +126,7 @@ enum FilterableColumnTypeEnum: int
     public static function selectElement(bool $multiple, ?array $serverSearch = null)
     {
         if (!$serverSearch) {
-            return $multiple ? _MultiSelect() : _Select();
+            return ($multiple ? _MultiSelect() : _Select())->config(['floatingOptions' => true]);
         }
 
         $minChars = self::serverSearchMinChars();
@@ -143,6 +136,7 @@ enum FilterableColumnTypeEnum: int
         return ($multiple ? ServerSearchMultiSelect::form() : ServerSearchSelect::form())
             ->searchOptions($minChars, 'searchbarRelationOptions', 'searchbarKeepsBuiltOptions')
             ->config([
+                'floatingOptions' => true,
                 'ajaxPayload' => $serverSearch,
                 'enterMoreCharacters' => __('filter.relation-search-min-chars', ['min' => $minChars]),
             ]);
@@ -250,6 +244,11 @@ enum FilterableColumnTypeEnum: int
     public function normalizeValue($value, ?OperatorEnum $operator = null)
     {
         $operator = $operator ?? $this->defaultOperator();
+
+        if (!$operator->needsValue()) {
+            return null;
+        }
+
         $isBlank = fn($v) => $v === null || (is_string($v) && trim($v) === '') || (is_array($v) && !$v);
         $clean = fn($v) => is_string($v) ? trim($v) : $v;
 
@@ -363,28 +362,5 @@ enum FilterableColumnTypeEnum: int
         }
 
         return $matches->isEmpty() || $matches->count() > 10 ? null : ['value' => $matches->values()->all()];
-    }
-
-    /** The value input of the custom filters modal and the rule form. $serverSearch: see selectElement(). */
-    public function input($params = [], ?OperatorEnum $operator = null, ?array $serverSearch = null)
-    {
-        return match ($this) {
-            self::TEXT => _Input(),
-            self::ENUM, self::RELATION_SELECT, self::SELECT => self::selectElement(in_array($operator, [OperatorEnum::IN, OperatorEnum::NOT_IN], true), $serverSearch)
-                ->options($params)->overModal('select' . \Str::random(5) . time()),
-            self::DATE => match ($operator) {
-                OperatorEnum::BETWEEN => _DateRange(),
-                default => _Date(),
-            },
-            self::NUMBER => match ($operator) {
-                OperatorEnum::BETWEEN => _NumberRange(),
-                default => _InputNumber(),
-            },
-            self::NUMBER_CURRENCY => match ($operator) {
-                OperatorEnum::BETWEEN => _NumberRange()->rIcon('<span>$</span>')->inputClass('input-number-no-arrows text-right'),
-                default => _InputDollar(),
-            },
-            self::RELATION_INPUT => _Input(),
-        };
     }
 }

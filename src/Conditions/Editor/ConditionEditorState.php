@@ -7,8 +7,8 @@ use Kompo\Searchbar\Conditions\ConditionGroup;
 use Kompo\Searchbar\Conditions\Contracts\InvalidConditionException;
 use Kompo\Searchbar\Searchable\Searchable;
 use Kompo\Searchbar\SearchItems\Filterables\Filterable;
-use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\FilterableColumn;
 use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\OperatorEnum;
+use Kompo\Searchbar\SearchItems\Filterables\FilterableMultipleColumnText;
 use Kompo\Searchbar\SearchItems\Rules\Rule;
 use Kompo\Searchbar\SearchItems\Stores\StateCodec;
 use Kompo\Searchbar\SearchService;
@@ -27,11 +27,15 @@ final class ConditionEditorState
         public readonly string $name,
         public readonly Searchable $searchable,
         protected array $data,
+        public readonly bool $inSearch = false,
     ) {
     }
 
-    /** $condition: its v3 array, or null for an empty condition on $model. */
-    public static function for(string $name, string $model, ?array $condition = null): self
+    /**
+     * $condition: its v3 array, or null for an empty condition on $model. $inSearch: the filters of a search, without
+     * the conditionFilterables(); its groups may sit one level deeper, under the search's own "all".
+     */
+    public static function for(string $name, string $model, ?array $condition = null, bool $inSearch = false): self
     {
         if (!StateCodec::isSearchableClass($model)) {
             throw InvalidConditionException::notACondition("{$model} is not a searchable model");
@@ -44,13 +48,13 @@ final class ConditionEditorState
         }
 
         // Checks the shape (match values, depth) before anything reads it.
-        Condition::fromData($condition);
+        Condition::fromData($condition, ConditionGroup::MAX_DEPTH + ($inSearch ? 1 : 0));
 
-        return new self($name, $model::createWithContext(new SearchService('conditions')), $condition);
+        return new self($name, $model::createWithContext($inSearch ? new SearchService() : SearchService::forConditions()), $condition, $inSearch);
     }
 
     /** The JSON posted under $name, with the row inputs posted beside it. */
-    public static function fromRequest(string $name, string $model): self
+    public static function fromRequest(string $name, string $model, bool $inSearch = false): self
     {
         $posted = request($name);
         $condition = is_string($posted) && $posted !== '' ? json_decode($posted, true, 32) : null;
@@ -59,7 +63,7 @@ final class ConditionEditorState
             throw InvalidConditionException::notACondition('not a JSON object');
         }
 
-        return static::for($name, $model, $condition)->syncFromRequest();
+        return static::for($name, $model, $condition, $inSearch)->syncFromRequest();
     }
 
     public function data(): array
@@ -134,7 +138,8 @@ final class ConditionEditorState
         $filterable = $this->filterable($key);
 
         return ['id' => $id ?? Rule::newId(), 't' => 'filter', 'key' => $key]
-            + ($filterable instanceof FilterableColumn ? ['op' => $filterable->getInputType()->defaultOperator()->value] : [])
+            + (($operator = $filterable?->defaultOperator()) ? ['op' => $operator->value] : [])
+            + ($filterable instanceof FilterableMultipleColumnText ? ['columns' => array_keys($filterable->getColumnsOptions())] : [])
             + ['value' => null];
     }
 
@@ -212,13 +217,18 @@ final class ConditionEditorState
 
         $operator = null;
 
-        if ($filterable instanceof FilterableColumn) {
+        if ($default = $filterable->defaultOperator()) {
             $posted = request($this->ruleField($path, 'op'));
-            $options = $filterable->getInputType()->operatorOptions();
+            $options = $filterable->operatorOptions();
             $operator = is_numeric($posted) && in_array($candidate = OperatorEnum::tryFrom((int) $posted), $options, true)
                 ? $candidate
-                : (OperatorEnum::tryFrom((int) ($rule['op'] ?? 0)) ?? $filterable->getInputType()->defaultOperator());
+                : (OperatorEnum::tryFrom((int) ($rule['op'] ?? 0)) ?? $default);
             $rule['op'] = $operator->value;
+        }
+
+        // None picked: the ones it had (it would search nothing).
+        if ($filterable instanceof FilterableMultipleColumnText && $columns = $filterable->declaredColumns(request($this->ruleField($path, 'columns')))) {
+            $rule['columns'] = $columns;
         }
 
         $rule['value'] = StateCodec::plain($filterable->normalizeInlineValue(request($this->ruleField($path, 'value')), $operator));

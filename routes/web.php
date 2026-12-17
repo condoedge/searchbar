@@ -21,8 +21,7 @@ Route::prefix('searchstate')->middleware(config('searchbar.route-middleware', ['
     Route::post('delete-rule',       [SearchStateController::class, 'deleteRule'])->name('searchstate.delete-rule');
     Route::post('toggle-section-rule', [SearchStateController::class, 'toggleSectionRule'])->name('searchstate.toggle-section-rule');
     Route::post('toggle-default',    [SearchStateController::class, 'toggleDefaultRule'])->name('searchstate.toggle-default');
-    Route::post('set-rule-value',    [SearchStateController::class, 'setRuleValue'])->name('searchstate.set-rule-value');
-    Route::post('set-rule-param',    [SearchStateController::class, 'setRuleParam'])->name('searchstate.set-rule-param');
+    Route::post('set-condition',     [SearchStateController::class, 'setCondition'])->name('searchstate.set-condition');
     Route::post('set-inline-value',    [SearchStateController::class, 'setInlineFilterValue'])->name('searchstate.set-inline-value');
     Route::post('cancel-rule-edit',    [SearchStateController::class, 'cancelRuleEdit'])->name('searchstate.cancel-rule-edit');
     Route::post('make-rule-editable',  [SearchStateController::class, 'makeRuleEditable'])->name('searchstate.make-rule-editable');
@@ -31,6 +30,5 @@ Route::prefix('searchstate')->middleware(config('searchbar.route-middleware', ['
     Route::post('column-filter',       [SearchStateController::class, 'columnFilter'])->name('searchstate.column-filter');
     // A ConditionField's change (add, remove, a row's filter or operator): its editor rendered again.
     Route::post('condition-field',     \Kompo\Searchbar\Http\Controllers\ConditionFieldController::class)->name('searchbar.condition-field');
-    Route::post('execute-custom-filterable-function',    [SearchStateController::class, 'executeCustomFilterableFunction'])->name('searchstate.execute-custom-filterable-function');
 });
 

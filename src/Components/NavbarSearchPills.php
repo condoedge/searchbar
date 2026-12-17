@@ -79,6 +79,12 @@ class NavbarSearchPills extends Form
         )->class('items-center');
     }
 
+    /** A group's pill opens it. */
+    public function getCustomFiltersModal()
+    {
+        return $this->instanciateSearchKomponent(CustomFiltersModal::class);
+    }
+
     /**
      * The filters the closed navbar's chip counts: every pill but a pending one (just added, no value yet: it filters
      * nothing), default rules included (they filter the results and show as pills).

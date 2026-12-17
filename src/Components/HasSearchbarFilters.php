@@ -28,7 +28,7 @@ use Kompo\Searchbar\SearchService;
  *     public function top()   { return _Rows($this->searchbarFilters(), ...); }
  *
  * A table defining created() calls $this->bootSearchbar() in it. Filter and pill actions refresh the table (its menu
- * from inside it; pills, the custom filters modal and its rule forms by the table's id: SearchService::
+ * from inside it; pills and the custom filters modal by the table's id: SearchService::
  * refreshTargets()); the search box only reloads the rows (a Query filter: it keeps the focus).
  * Each table gets its own search service ('table-' + class name) unless it sets $serviceKey.
  * Each user's filters and search text of a table are remembered (RemembersSearchbarState): opt out per table with
@@ -357,7 +357,7 @@ trait HasSearchbarFilters
 
         // First item: any field with its operator and a value of its type (dates, numbers, options, scopes...), in
         // the navbar's modal. Needs no search text.
-        $filtersCount = $this->state->getFilterableRules()->count();
+        $filtersCount = $this->state->getCustomRules()->count();
         $custom = _DropdownLink(__('filter.custom-filters') . ($filtersCount ? " ({$filtersCount})" : '') . '…')
             ->icon(_Sax('setting-4', 16))
             ->class('py-2 px-3 border-b border-gray-200 font-medium searchbar-for-' . $this->searchbarScopeClass())

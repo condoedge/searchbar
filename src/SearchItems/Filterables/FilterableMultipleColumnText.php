@@ -5,7 +5,6 @@ namespace Kompo\Searchbar\SearchItems\Filterables;
 use Kompo\Searchbar\SearchItems\Filterables\Filterable;
 use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\FilterableColumnTypeEnum;
 use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\OperatorEnum;
-use Kompo\Searchbar\Components\RuleForm\MultipleColumnTextRuleForm;
 use Kompo\Searchbar\SearchItems\Rules\FilterableRule;
 use Kompo\Searchbar\SearchItems\Rules\MultipleColumnTextRule;
 use Kompo\Searchbar\SearchItems\Rules\UnusableRuleData;
@@ -14,80 +13,27 @@ class FilterableMultipleColumnText extends Filterable
 {
     use AcceptFullTextSearch;
 
-    protected $availableMethods = [
-        'setColumns',
-        'setRuleOperator',
-    ];
-
     protected array $columnsOptions;
-    protected $form = MultipleColumnTextRuleForm::class;
 
     public function __construct(array $columnsOptions)
     {
         $this->columnsOptions = $columnsOptions;
     }
 
-    /** Fields named by rule id: see FilterableColumn::formRow(). */
-    public function formRow($rule, $ruleId): array
+    public function operatorOptions(): array
     {
-        return [
-            $this->getSelectColumnOptions()->class('!mb-0')
-                ->name('columns_' . $ruleId)->default($rule->getColumns())
-                ->onChange(fn($e) => $e->post('searchstate.execute-custom-filterable-function', $this->ruleRowParams($ruleId, ['function' => 'setColumns']))->withAllFormValues()->refresh($this->getContext()->refreshTargets()))
-                ->overModal('columns' . \Str::random(5) . time())
-                ->class('!mb-0')
-                ->col('col-md-3'),
-
-            _Select()->class('!mb-0')->options(FilterableColumnTypeEnum::TEXT->getOperatorOptionsParsed())
-                ->name('operator_' . $ruleId)->default($rule->getOperator())
-                ->onChange(fn($e) => $e
-                    ->post('searchstate.execute-custom-filterable-function', $this->ruleRowParams($ruleId, ['function' => 'setRuleOperator']))->withAllFormValues()->refresh($this->getContext()->refreshTargets())
-                )
-                ->overModal('operator' . \Str::random(5) . time())
-                ->class('!mb-0')
-                ->col('!p-0 col-md-3'),
-
-            // On change (blur), not on every keystroke with a full navbar refresh each time.
-            _Input()->name('value_' . $ruleId)
-                ->onChange(fn($e) => $e->post('searchstate.set-rule-value', $this->ruleRowParams($ruleId))->withAllFormValues()->refresh($this->getContext()->refreshTargets()))
-                ->class('!mb-0')
-                ->value($rule->getValue())
-                ->col('col-md-6'),
-        ];
+        return FilterableColumnTypeEnum::TEXT->operatorOptions();
     }
 
-    protected function setRuleOperator($ruleId)
+    public function defaultOperator(): ?OperatorEnum
     {
-        $posted = static::postedRuleField('operator_', $ruleId);
-        $operator = is_scalar($posted) ? OperatorEnum::tryFrom((int) $posted) : null;
-
-        if (!in_array($operator, FilterableColumnTypeEnum::TEXT->operatorOptions(), true)) {
-            return;
-        }
-
-        $this->updateRule($ruleId, function($rule) use ($operator) {
-            $rule->setOperator($operator);
-
-            return $rule;
-        });
+        return FilterableColumnTypeEnum::TEXT->defaultOperator();
     }
 
-    /** Only declared columns: they are written into the SQL (MATCH(...) with full-text search). */
-    public function setColumns($ruleId)
+    /** Those of $columns it declares: they are written into the SQL (MATCH(...) with full-text search). */
+    public function declaredColumns($columns): array
     {
-        $columns = collect((array) static::postedRuleField('columns_', $ruleId))
-            ->filter(fn($column) => is_string($column) && array_key_exists($column, $this->columnsOptions))
-            ->values()->all();
-
-        if (!$columns) {
-            return;
-        }
-
-        $this->updateRule($ruleId, function($rule) use ($columns) {
-            $rule->setColumns($columns);
-
-            return $rule;
-        });
+        return collect((array) $columns)->filter(fn($column) => is_string($column) && array_key_exists($column, $this->columnsOptions))->values()->all();
     }
 
     // INLINE EDITION (rule pills): the searched text
@@ -114,15 +60,12 @@ class FilterableMultipleColumnText extends Filterable
 
     public function getSelectColumnOptions()
     {
-        return _MultiSelect()->options(collect($this->columnsOptions)->mapWithKeys(fn($column, $i) => [$i => __($column)])->toArray());
+        return _MultiSelect()->options(collect($this->columnsOptions)->mapWithKeys(fn($column, $i) => [$i => __($column)])->toArray())->config(['floatingOptions' => true]);
     }
 
     public function getRuleInstance($params)
     {
-        // Columns come from the add-rule form: only declared ones, they end up in the SQL.
-        $columns = collect($params['columns'] ?? [])->filter(fn($column) => is_string($column) && array_key_exists($column, $this->columnsOptions))->values()->all();
-
-        return new MultipleColumnTextRule($columns, $params['operator'], $params['value'] ?? null);
+        return new MultipleColumnTextRule($this->declaredColumns($params['columns'] ?? []), $params['operator'], $params['value'] ?? null);
     }
 
     /**

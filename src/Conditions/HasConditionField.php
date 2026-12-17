@@ -20,7 +20,7 @@ trait HasConditionField
             return [];
         }
 
-        $searchable = $model::createWithContext(new SearchService('conditions'));
+        $searchable = $model::createWithContext(SearchService::forConditions());
 
         return SearchKomponentUtils::relationOptionsOf($searchable->filterable($key), $search);
     }

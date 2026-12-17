@@ -61,7 +61,7 @@ class RecentSearches
         try {
             $text = trim((string) SearchService::capSearchText($search ?? (string) $state->getSearch()));
             $rules = $state->getRules()->reject(fn($r) => $r instanceof FilterableRule && $r->isPendingValue())->values();
-            $filters = $rules->filter(fn($r) => $r instanceof FilterableRule)->values();
+            $filters = $rules->reject(fn($r) => $r instanceof PremadeRuleWrapper)->values();
 
             if ($text === '' && $filters->isEmpty()) {
                 return false;

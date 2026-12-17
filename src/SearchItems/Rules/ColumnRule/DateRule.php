@@ -29,6 +29,12 @@ class DateRule extends ColumnRule
             return $query;
         }
 
+        if (!$this->operator->needsValue()) {
+            [$relation, $column] = $this->relationColumn($query) ?? [null, $this->getParsedColumn()];
+
+            return $this->emptinessQuery($query, $column, $relation);
+        }
+
         if ($relation = $this->relationColumn($query)) {
             return $this->relationQuery($query, ...$relation);
         }

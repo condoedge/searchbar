@@ -116,6 +116,12 @@ class SearchState extends SearchItem
         return $this->getRules()->filter(fn($r) => $r instanceof FilterableRule);
     }
 
+    /** What the user filters by: every rule but the premade ones (filters and groups of them). */
+    public function getCustomRules()
+    {
+        return $this->getRules()->reject(fn($r) => $r instanceof PremadeRuleWrapper);
+    }
+
     public function getDefaultRules()
     {
         return $this->getRules()->filter(fn($r) => $r instanceof PremadeRuleWrapper);
