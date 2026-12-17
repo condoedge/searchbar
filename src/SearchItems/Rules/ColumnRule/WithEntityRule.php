@@ -13,6 +13,10 @@ abstract class WithEntityRule extends ColumnRule
 
     public function visualValue()
     {
+        if (!$this->operator->needsValue()) {
+            return '';
+        }
+
         /**
          * @var \Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\FilterableColumn $filtSpec
          */

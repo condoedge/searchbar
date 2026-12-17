@@ -2,6 +2,7 @@
 
 namespace Kompo\Searchbar\SearchItems\Rules;
 
+use Kompo\Searchbar\Conditions\EvaluationContext;
 use Kompo\Searchbar\SearchItems\SearchItem;
 
 abstract class Rule extends SearchItem
@@ -14,6 +15,9 @@ abstract class Rule extends SearchItem
      * request, and the wrong rule was edited or removed. Serialized with the rule: kept by every store.
      */
     protected ?string $id = null;
+
+    // Set by evaluateWith(): else the rule's search service is its evaluation context.
+    protected ?EvaluationContext $evaluationContext = null;
 
     public function query($query)
     {
@@ -32,6 +36,19 @@ abstract class Rule extends SearchItem
     public function describe(): ?string
     {
         return null;
+    }
+
+    /** Builds its query for $context instead of its search service's state. */
+    public function evaluateWith(?EvaluationContext $context): static
+    {
+        $this->evaluationContext = $context;
+
+        return $this;
+    }
+
+    public function evaluationContext(): ?EvaluationContext
+    {
+        return $this->evaluationContext ?? ($this->hasContext() ? $this->getContext() : null);
     }
 
     public function getState()

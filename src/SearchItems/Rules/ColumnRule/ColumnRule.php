@@ -4,6 +4,7 @@ namespace Kompo\Searchbar\SearchItems\Rules\ColumnRule;
 
 use Illuminate\Database\Query\Expression;
 use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\FilterableColumn;
+use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\FilterableColumnTypeEnum;
 use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\OperatorEnum;
 use Kompo\Searchbar\SearchItems\Rules\FilterableRule;
 use Kompo\Searchbar\SearchItems\Rules\FullTextSearchRuleUtils;
@@ -31,6 +32,10 @@ class ColumnRule extends FilterableRule
             return $query;
         }
 
+        if (!$this->operator->needsValue()) {
+            return $this->emptinessQuery($query, $this->getParsedColumn());
+        }
+
         // If we have full text search enabled and the operator allows it, we use it. Here we don't derivate the responsibility to the operator.
         if($this->usesFullTextSearch()) {
             return $this->fullSearchQuery($query);
@@ -46,6 +51,29 @@ class ColumnRule extends FilterableRule
             So: type define rule define operator define query
         */
         return $this->operator->constructQuery($query, $this->getParsedColumn(), $this->queryValue());
+    }
+
+    /**
+     * "Is empty" / "is not empty" of $column, or of $relation's $column: empty is then no related record with a value.
+     * A blank text is empty too (only compared on text filters: '' isn't a date nor a number).
+     */
+    protected function emptinessQuery($query, $column, ?string $relation = null)
+    {
+        $type = $this->resolvedFilterable()?->getInputType();
+        $isText = in_array($type, [FilterableColumnTypeEnum::TEXT, FilterableColumnTypeEnum::RELATION_INPUT], true);
+        $isEmpty = $this->operator === OperatorEnum::IS_EMPTY;
+
+        $hasValue = fn($q, $column) => $q->whereNotNull($column)->when($isText, fn($q) => $q->where($column, '!=', ''));
+
+        if ($relation) {
+            $related = fn($q) => $hasValue($q, $q->qualifyColumn($column));
+
+            return $isEmpty ? $query->whereDoesntHave($relation, $related) : $query->whereHas($relation, $related);
+        }
+
+        return $isEmpty
+            ? $query->whereNot(fn($q) => $hasValue($q, $column))
+            : $query->where(fn($q) => $hasValue($q, $column));
     }
 
     public function renderContent()
@@ -113,13 +141,10 @@ class ColumnRule extends FilterableRule
         };
     }
 
-    /**
-     * The rule's filterable, or null when it can't be resolved: without a searchable or a context (a rule built on
-     * its own) getFilterable() reads the context's state.
-     */
+    /** The rule's filterable, or null without a searchable or an evaluation context (a rule built on its own). */
     protected function resolvedFilterable()
     {
-        return $this->searchable !== null || $this->hasContext() ? $this->getFilterable() : null;
+        return $this->getFilterable();
     }
 
     public function visualValue()
@@ -184,6 +209,10 @@ class ColumnRule extends FilterableRule
 
     public function isPendingValue(): bool
     {
+        if (!$this->operator->needsValue()) {
+            return false;
+        }
+
         $isBlank = fn($v) => $v === null || (is_string($v) && trim($v) === '');
 
         // Also ['', ''] and [null, ''] from an emptied range editor, not only [null] / [null, null].

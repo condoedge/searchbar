@@ -38,6 +38,18 @@ class PremadeRuleWrapper extends Rule
         return $this->rule->decorateQuery($query);
     }
 
+    public function getRule(): Rule
+    {
+        return $this->rule;
+    }
+
+    public function evaluateWith(?\Kompo\Searchbar\Conditions\EvaluationContext $context): static
+    {
+        $this->rule->evaluateWith($context);
+
+        return parent::evaluateWith($context);
+    }
+
     /** Its pill's name ("Active", "In this team"), else its toggle's description. */
     public function describe(): ?string
     {

@@ -3,7 +3,6 @@
 namespace Kompo\Searchbar\SearchItems\Filterables;
 
 use Kompo\Searchbar\SearchItems\Filterables\Filterable;
-use Kompo\Searchbar\Components\RuleForm\ScopeSelectRuleForm;
 use Kompo\Searchbar\SearchItems\Rules\FilterableRule;
 use Kompo\Searchbar\SearchItems\Rules\ScopeRule;
 use Kompo\Searchbar\SearchItems\Rules\UnusableRuleData;
@@ -11,7 +10,6 @@ use Kompo\Searchbar\SearchItems\Rules\UnusableRuleData;
 class FilterableSelectScope extends Filterable
 {
     protected array $options;
-    protected $form = ScopeSelectRuleForm::class;
 
     public function __construct(array $options)
     {
@@ -46,7 +44,7 @@ class FilterableSelectScope extends Filterable
 
     /**
      * One of the declared scopes (one removed since, like SISC's hasYoungTeamOccupation, is unusable), with the scalar
-     * params it had (searchstate/set-rule-param).
+     * params it had.
      */
     public function ruleFromData(array $data): FilterableRule
     {
@@ -66,19 +64,6 @@ class FilterableSelectScope extends Filterable
         return is_string($scope) && in_array($scope, $this->options, true);
     }
 
-    /** Field named by rule id: see FilterableColumn::formRow(). */
-    public function formRow($rule, $ruleId): array
-    {
-        return [
-            _Html($this->getFilterName())->class('text-sm font-semibold text-greenmain')->col('!pr-0 col-md-3'),
-            _Html()->col('col-md-3'),
-            _Select()->name('value_' . $ruleId)->options($this->optionsScopes()->toArray())
-                ->post('searchstate.set-rule-value', $this->ruleRowParams($ruleId))->withAllFormValues()
-                ->refresh($this->getContext()->refreshTargets())->class('!mb-0')->value($rule->getValue())
-                ->col('col-md-6'),
-        ];
-    }
-
     // INLINE EDITION (rule pills): pick another of the scopes
     public function supportsInlineEdit(): bool
     {
@@ -90,11 +75,11 @@ class FilterableSelectScope extends Filterable
         return false;
     }
 
-    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null)
+    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null, bool $inForm = false)
     {
         // Same select as the column pills: not clipped by the pill row, above the search panel.
         return \Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\FilterableColumnTypeEnum::SELECT
-            ->inlineSelect(_Select()->default($value), $name, $this->optionsScopes()->toArray())
+            ->inlineSelect(_Select()->default($value), $name, $this->optionsScopes()->toArray(), inForm: $inForm)
             ->when($onApply, fn($el) => $el->onChange($onApply));
     }
 

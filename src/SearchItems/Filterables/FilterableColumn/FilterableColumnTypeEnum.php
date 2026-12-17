@@ -73,13 +73,6 @@ enum FilterableColumnTypeEnum: int
         };
     }
 
-    public function getOperatorOptionsParsed()
-    {
-        return collect($this->operatorOptions())->mapWithKeys(
-            fn($option) => [$option->value => __($option->label())]
-        )->toArray();
-    }
-
     public function defaultOperator()
     {
         return match ($this) {
@@ -133,7 +126,7 @@ enum FilterableColumnTypeEnum: int
     public static function selectElement(bool $multiple, ?array $serverSearch = null)
     {
         if (!$serverSearch) {
-            return $multiple ? _MultiSelect() : _Select();
+            return ($multiple ? _MultiSelect() : _Select())->config(['floatingOptions' => true]);
         }
 
         $minChars = self::serverSearchMinChars();
@@ -143,6 +136,7 @@ enum FilterableColumnTypeEnum: int
         return ($multiple ? ServerSearchMultiSelect::form() : ServerSearchSelect::form())
             ->searchOptions($minChars, 'searchbarRelationOptions', 'searchbarKeepsBuiltOptions')
             ->config([
+                'floatingOptions' => true,
                 'ajaxPayload' => $serverSearch,
                 'enterMoreCharacters' => __('filter.relation-search-min-chars', ['min' => $minChars]),
             ]);
@@ -162,11 +156,17 @@ enum FilterableColumnTypeEnum: int
      * Tab / click away and Esc (see searchbarClientJs()). Per-input blur saves broke editors: moving from min to
      * max saved half a range, and a date picker blurs before its value is set. Dates therefore apply on change
      * ($onApply), when a date (or both ends of a range) is picked.
+     *
+     * $inForm (the condition editor): field-sized, and the focus left alone, since its rows render again on each change.
      */
-    public function inlineInput($name, $onApply = null, $value = null, $options = [], ?OperatorEnum $operator = null, ?array $serverSearch = null)
+    public function inlineInput($name, $onApply = null, $value = null, $options = [], ?OperatorEnum $operator = null, ?array $serverSearch = null, bool $inForm = false)
     {
         $operator = $operator ?? $this->defaultOperator();
         $compact = 'mb-0 text-xs [&>div]:flex [&>div]:h-5 [&>div]:items-center [&>div>input]:!px-1';
+        $wrap = fn($el) => $inForm ? $el : $el->noInputWrapper();
+        $size = fn($el, string $pillWidth, string $formWidth, bool $focus = true) => $inForm
+            ? $el->class('!mb-0 ' . $formWidth)
+            : ($focus ? $el->focusOnLoad() : $el)->class($compact . ' ' . $pillWidth);
 
         $value = $this->normalizeValue($value, $operator);
         [$from, $to] = is_array($value) ? array_values($value) + [null, null] : [null, null];
@@ -178,26 +178,29 @@ enum FilterableColumnTypeEnum: int
                 in_array($operator, [OperatorEnum::IN, OperatorEnum::NOT_IN], true)
                     ? self::selectElement(true, $serverSearch)->default(is_array($value) ? $value : null)
                     : self::selectElement(false, $serverSearch)->default($scalar),
-                $name, $options, $compact,
+                $name, $options, $compact, $inForm,
             ),
 
             self::NUMBER, self::NUMBER_CURRENCY => $operator === OperatorEnum::BETWEEN
                 ? _Flex(
                     // Only the min takes the focus: with both, the last mounted (the max) won.
-                    _InputNumber()->noInputWrapper()->name($name . '[0]', false)->default($from)->placeholder('filter.min')
-                        ->dontSubmitOnEnter()->focusOnLoad()->class($compact . ' w-16'),
+                    $size($wrap(_InputNumber())->name($name . '[0]', false)->default($from)->placeholder('filter.min')
+                        ->dontSubmitOnEnter(), 'w-16', 'w-24'),
                     _Html('—')->class('text-xs px-1 text-gray-400'),
-                    _InputNumber()->noInputWrapper()->name($name . '[1]', false)->default($to)->placeholder('filter.max')
-                        ->dontSubmitOnEnter()->class($compact . ' w-16'),
+                    $size($wrap(_InputNumber())->name($name . '[1]', false)->default($to)->placeholder('filter.max')
+                        ->dontSubmitOnEnter(), 'w-16', 'w-24', false),
                 )->class('items-center gap-0.5')
-                : _InputNumber()->noInputWrapper()->name($name, false)->default($scalar)->dontSubmitOnEnter()->focusOnLoad()->class($compact . ' w-20'),
+                : $size($wrap(_InputNumber())->name($name, false)->default($scalar)->dontSubmitOnEnter(), 'w-20', 'w-24'),
 
-            self::DATE => ($operator === OperatorEnum::BETWEEN ? _DateRange()->default([$from, $to]) : _Date()->default($scalar))
-                ->noInputWrapper()->name($name, false)->class($compact . ($operator === OperatorEnum::BETWEEN ? ' w-48' : ' w-28'))
-                ->when($onApply, fn($el) => $el->onChange($onApply)),
+            self::DATE => $size(
+                $wrap($operator === OperatorEnum::BETWEEN ? _DateRange()->default([$from, $to]) : _Date()->default($scalar))->name($name, false),
+                $operator === OperatorEnum::BETWEEN ? 'w-48' : 'w-28',
+                $operator === OperatorEnum::BETWEEN ? 'w-64' : 'w-40',
+                false,
+            )->when($onApply, fn($el) => $el->onChange($onApply)),
 
-            default => _Input()->default($scalar)->noInputWrapper()->name($name, false)->placeholder('...')
-                ->dontSubmitOnEnter()->noAutocomplete()->focusOnLoad()->class($compact . ' w-32'),
+            default => $size($wrap(_Input()->default($scalar))->name($name, false)->placeholder('...')
+                ->dontSubmitOnEnter()->noAutocomplete(), 'w-32', 'w-48'),
         };
     }
 
@@ -205,8 +208,13 @@ enum FilterableColumnTypeEnum: int
      * The pill rows scroll horizontally (overflow hidden on y), which clipped the dropdown: it is fixed-positioned
      * under the input instead (condoedge utils .select-over-modal, positioned from the viewport).
      */
-    public function inlineSelect($select, $name, $options, $compact = 'mb-0 text-xs')
+    public function inlineSelect($select, $name, $options, $compact = 'mb-0 text-xs', bool $inForm = false)
     {
+        // In a form, nothing clips its list, and a list opening on each render of the condition editor got in the way.
+        if ($inForm) {
+            return $select->options($options)->name($name, false)->config(['floatingOptions' => true])->class('!mb-0 w-64');
+        }
+
         $id = 'inline-select-' . \Str::slug($name) . '-' . \Str::random(4);
 
         // Its option list is moved under <body> while open (Kompo's floating options, as SISC's forms use them): inside
@@ -236,6 +244,11 @@ enum FilterableColumnTypeEnum: int
     public function normalizeValue($value, ?OperatorEnum $operator = null)
     {
         $operator = $operator ?? $this->defaultOperator();
+
+        if (!$operator->needsValue()) {
+            return null;
+        }
+
         $isBlank = fn($v) => $v === null || (is_string($v) && trim($v) === '') || (is_array($v) && !$v);
         $clean = fn($v) => is_string($v) ? trim($v) : $v;
 
@@ -349,28 +362,5 @@ enum FilterableColumnTypeEnum: int
         }
 
         return $matches->isEmpty() || $matches->count() > 10 ? null : ['value' => $matches->values()->all()];
-    }
-
-    /** The value input of the custom filters modal and the rule form. $serverSearch: see selectElement(). */
-    public function input($params = [], ?OperatorEnum $operator = null, ?array $serverSearch = null)
-    {
-        return match ($this) {
-            self::TEXT => _Input(),
-            self::ENUM, self::RELATION_SELECT, self::SELECT => self::selectElement(in_array($operator, [OperatorEnum::IN, OperatorEnum::NOT_IN], true), $serverSearch)
-                ->options($params)->overModal('select' . \Str::random(5) . time()),
-            self::DATE => match ($operator) {
-                OperatorEnum::BETWEEN => _DateRange(),
-                default => _Date(),
-            },
-            self::NUMBER => match ($operator) {
-                OperatorEnum::BETWEEN => _NumberRange(),
-                default => _InputNumber(),
-            },
-            self::NUMBER_CURRENCY => match ($operator) {
-                OperatorEnum::BETWEEN => _NumberRange()->rIcon('<span>$</span>')->inputClass('input-number-no-arrows text-right'),
-                default => _InputDollar(),
-            },
-            self::RELATION_INPUT => _Input(),
-        };
     }
 }

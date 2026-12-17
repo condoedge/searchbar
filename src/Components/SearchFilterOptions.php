@@ -46,7 +46,7 @@ class SearchFilterOptions extends Form
 
     protected function sections($searchableI)
     {
-        $rulesCount = $this->state->getFilterableRules()->count();
+        $rulesCount = $this->state->getCustomRules()->count();
         $sections = $searchableI->decoratedSections();
         $premade = collect($searchableI->getPremadeRules());
         // A quick toggle switched on filters too (it shows as a pill); the rules applied by default don't.

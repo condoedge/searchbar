@@ -25,6 +25,15 @@ enum OperatorEnum: int
     case LESS_THAN_OR_EQUAL = 23;
     case BETWEEN = 24;
 
+    // WITHOUT A VALUE: only on filters that allow them (FilterableColumn::allowEmpty())
+    case IS_EMPTY = 30;
+    case IS_NOT_EMPTY = 31;
+
+    public function needsValue(): bool
+    {
+        return !in_array($this, [self::IS_EMPTY, self::IS_NOT_EMPTY], true);
+    }
+
     public function label()
     {
         return match ($this) {
@@ -41,6 +50,9 @@ enum OperatorEnum: int
             self::LESS_THAN => 'filter.less-than',
             self::LESS_THAN_OR_EQUAL => 'filter.less-than-or-equal',
             self::BETWEEN => 'filter.between',
+
+            self::IS_EMPTY => 'filter.is-empty',
+            self::IS_NOT_EMPTY => 'filter.is-not-empty',
         };
     }
 
@@ -54,6 +66,10 @@ enum OperatorEnum: int
 
     public function renderRule($rule)
     {
+        if (!$this->needsValue()) {
+            return _Html($this->label());
+        }
+
         return match ($this) {
             // Escaped: _Html renders with v-html, and the value is user text (or a DB label).
             default => _Html(__($this->label() . '.with-value', [
@@ -78,6 +94,9 @@ enum OperatorEnum: int
             self::LESS_THAN => '<',
             self::LESS_THAN_OR_EQUAL => '<=',
             self::BETWEEN => 'between',
+
+            self::IS_EMPTY => 'is null',
+            self::IS_NOT_EMPTY => 'is not null',
         };
     }
 
@@ -100,6 +119,8 @@ enum OperatorEnum: int
             self::BETWEEN => $this->betweenQuery($query, $column, $val),
             self::IN => $query->whereIn($column, (array) $val),
             self::NOT_IN => $query->whereNotIn($column, (array) $val),
+            self::IS_EMPTY => $query->whereNull($column),
+            self::IS_NOT_EMPTY => $query->whereNotNull($column),
 
             default => $query->where($column, $this->operator(), $this->constructValue($val)),
         };

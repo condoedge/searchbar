@@ -14,6 +14,12 @@ trait RelationRuleUtils
 
         $columnInfo = explode('.', $this->getRawColumn());
 
+        if (!$this->operator->needsValue()) {
+            $column = array_pop($columnInfo);
+
+            return $this->emptinessQuery($query, $column, implode('.', $columnInfo) ?: null);
+        }
+
         return $this->applyRelationQuery($query, $columnInfo, $query->getModel(), true);
     }
 

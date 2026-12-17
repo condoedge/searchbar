@@ -29,7 +29,7 @@ trait SearchKomponentUtils
 
         $this->searchService = searchService($this->getServiceKey())->setStoreKey($this->prop('storeKey'));
         $this->state = stateStore($this->getServiceKey())->getState();
-        // Default-aware: consumers of this property (RuleForms, ConfirmMultiDeleteModal)
+        // Default-aware: consumers of this property (ConfirmMultiDeleteModal)
         // operate on the results-panel entity, which falls back to the default entity
         // when the user hasn't explicitly selected one.
         $this->searchableInstance = $this->state->getSearchableInstanceForResultsPanel();
@@ -52,13 +52,19 @@ trait SearchKomponentUtils
     /**
      * Kompo search-options of a relation filter's select (FilterableColumnTypeEnum::selectElement()): the typed text
      * and the select's ajaxPayload, posted to the komponent rendering the select (navbar, table, custom filters
-     * modal, rule form), booted from its own props (storeKey, serviceKey). No field name or form value comes with it:
+     * modal), booted from its own props (storeKey, serviceKey). No field name or form value comes with it:
      * the payload names the filter, resolved on this komponent's entity (a declared filter only, never a class).
      */
     public function searchbarRelationOptions($search = null)
     {
         $key = request('searchbar_filter');
-        $filterable = is_string($key) && $key !== '' ? $this->searchableInstance?->filterable($key) : null;
+
+        return static::relationOptionsOf(is_string($key) && $key !== '' ? $this->searchableInstance?->filterable($key) : null, $search);
+    }
+
+    /** The options of $filterable's server-search select matching the typed $search ([] below the select's minimum). */
+    public static function relationOptionsOf($filterable, $search): array
+    {
         $entityType = $filterable instanceof FilterableColumn && $filterable->getInputType()->offersOptions()
             ? $filterable->getEntityType()
             : null;
@@ -78,6 +84,6 @@ trait SearchKomponentUtils
         }
 
         // A failing host search (scope, searchOn callback) leaves the list empty instead of an "Error 500" alert.
-        return rescue(fn() => $entityType->searchOptions($search), [], true);
+        return rescue(fn() => collect($entityType->searchOptions($search))->all(), [], true);
     }
 }

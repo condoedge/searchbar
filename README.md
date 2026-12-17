@@ -25,16 +25,15 @@ panel) and `premadeRules()` (default rules and toggles). Every applied filter is
   select); otherwise it opens the pill's editor.
 
 **Rule ids.** Every rule of a state has a stable id (`Rule::getId()`, `r` + 8 hex characters). Pills, pill editors
-(`inline_{id}`), custom filters rows (`value_{id}`, `operator_{id}`, `param_{id}`, `columns_{id}`, panel
-`input-panel-{id}`) and every `searchstate/*` request name their rule by `?ruleId`, plus its filter `?key`. An unknown
+(`inline_{id}`) and every `searchstate/*` request name their rule by `?ruleId`, plus its filter `?key`. An unknown
 id, or an id whose rule has another key, changes nothing (a stale pill never hits another rule). Rules stored before
 ids get `l0`, `l1`… until the state is stored again.
 
 - `SearchState::findRule($id)`, `replaceRule($id, $rule)`, `removeRule($id)`; int positions are deprecated, and so
   are the `?i` requests of pages rendered before the update (served one release, logged as
   `searchbar.legacy_index_request`) and the `searchstate.add-rule` route.
-- A host `Filterable::formRow($rule, $ruleId)` receives the rule id: name its fields `{prefix}_{ruleId}`, post
-  `$this->ruleRowParams($ruleId, [...])` and read them with `Filterable::postedRuleField($prefix, $ruleId)`.
+- A host `Filterable` is edited in pills and in the condition builder through `getInlineEditor()`,
+  `normalizeInlineValue()`, `operatorOptions()` and `defaultOperator()`.
 - A host `Rule` subclass must not declare its own `$id` property (it clashes with the typed one).
 
 **DATE filters** compare whole days with bounds on the bare column (`>= day` and `< next day`), not
@@ -319,10 +318,9 @@ class PersonsTable extends Table
 - The menu also shows the searchable's short option sections (entity options, select scopes; at most
   `table-menu-section-max-options` options each): a chip toggles its option, and the options of one field share its IN
   rule. The default rules in the menu are toggles.
-- "Custom filters…" (first item of the menu) opens the navbar's custom filters modal on the table's state: every
-  filter as a row (field, operator, value of the field's type: dates, numbers, options, scopes, several columns),
-  "New filter" for any field, the default rules, and "Reset filters" (back to the table's default rules). It
-  refreshes the table and keeps its entity.
+- "Custom filters…" (first item of the menu) opens the navbar's custom filters modal on the table's state: its filters as
+  rows (field, operator, value) in all/any groups, applied together by "Apply", and the default rules. "Reset filters" goes
+  back to the table's default rules. It refreshes the table and keeps its entity.
 - Filter and pill actions refresh the table; the search box (debounced 500 ms) only reloads its rows.
 - Each table has its own search service (`table-{class}`) unless it sets `$serviceKey`.
 - `AbstractResultsTable` (the "Open in a table" page) is built on it.
@@ -435,7 +433,8 @@ searches).
 
     {"v":2,"entity":"App\\Models\\Crm\\Person","search":"martin","rules":[
       {"id":"l0","t":"premade","key":"active_default"},
-      {"id":"r1a2b3c4","t":"filter","key":"email_filter","op":10,"value":"gmail"}]}
+      {"id":"r1a2b3c4","t":"filter","key":"email_filter","op":10,"value":"gmail"},
+          {"id":"r9f8e7d6","t":"group","match":"any","rules":[...]}]}
 
 - No class name but the entity's, used only when it is a concrete `Searchable` class: any one, not only the navbar's
   registered searchables (a table's own searchable is stored too, e.g. SISC's `TeamMemberSearchable`).
@@ -458,7 +457,7 @@ searches).
 
 Every change of a state goes through `SearchStore::mutate($change)`: `$change` gets the latest stored state, read again
 under the store's lock, and the state is stored after it (unless it returns `false`; a state it returns replaces the
-whole state: a favorite, a recent search, a shared view). The `searchstate/*` actions, the rule forms, the tables'
+whole state: a favorite, a recent search, a shared view). The `searchstate/*` actions, the tables'
 reopen, reset and views, favorites and recent searches all use it. Changes name their rules by id, so applied to a
 newer state they still hit their rule. `$change` may run again: it changes the state only, no other side effect.
 

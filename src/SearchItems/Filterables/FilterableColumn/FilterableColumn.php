@@ -7,26 +7,20 @@ use Kompo\Searchbar\SearchItems\Filterables\Filterable;
 use Kompo\Searchbar\SearchItems\Filterables\FilterableColumn\EntityType\EntityType;
 use Kompo\Searchbar\SearchItems\Rules\FilterableRule;
 use Kompo\Searchbar\SearchItems\Rules\UnusableRuleData;
-use Kompo\Searchbar\Components\RuleForm\ColumnRuleForm;
 
 class FilterableColumn extends Filterable
 {
     use AcceptFullTextSearch;
 
-    protected $availableMethods = [
-        'setRuleOperator',
-        'setValueInput',
-    ];
-
     protected string $column;
     protected FilterableColumnTypeEnum $inputType;
     protected ?EntityType $entityType;
-    protected $form = ColumnRuleForm::class;
 
     // Flags, not closures: the filterables are rebuilt from the searchable for every rule (saved ones included).
     protected bool $digitsOnly = false;
     protected ?string $digitsCountryCode = null;
     protected int $digitsNationalLength = 10;
+    protected bool $allowsEmpty = true;
 
     public function __construct(string $column, FilterableColumnTypeEnum $inputType, ?EntityType $entityType = null)
     {
@@ -56,6 +50,28 @@ class FilterableColumn extends Filterable
         return $this->digitsOnly;
     }
 
+    /** Whether it offers "is empty" and "is not empty": no value, or no related record with one for a relation. */
+    public function allowEmpty(bool $allow = true): static
+    {
+        $this->allowsEmpty = $allow;
+
+        return $this;
+    }
+
+    /** @return OperatorEnum[] the operators of this filter: its type's, and the empty ones when allowed. */
+    public function operatorOptions(): array
+    {
+        return [
+            ...$this->getInputType()->operatorOptions(),
+            ...($this->allowsEmpty ? [OperatorEnum::IS_EMPTY, OperatorEnum::IS_NOT_EMPTY] : []),
+        ];
+    }
+
+    public function defaultOperator(): ?OperatorEnum
+    {
+        return $this->getInputType()->defaultOperator();
+    }
+
     /**
      * The digit strings a typed value stands for (searchDigitsOnly()): its digits, then the same number with or
      * without the country code. [] when it has no digit.
@@ -76,81 +92,6 @@ class FilterableColumn extends Filterable
             $code !== null && strlen($digits) === strlen($code) + $national && str_starts_with($digits, $code) ? substr($digits, strlen($code)) : null,
             $code !== null && strlen($digits) === $national ? $code . $digits : null,
         ])));
-    }
-
-    /**
-     * A row of the custom filters modal. Its fields are named by its rule's id (operator_{id}, value_{id}): every row
-     * sits in the same form, so with shared names each request carried the LAST row's operator/value (arrays reached
-     * text rules this way). Its requests name the rule and its state (ruleRowParams()).
-     */
-    public function formRow($rule, $ruleId): array
-    {
-        return [
-            _Html($this->getFilterName())->class('text-sm font-semibold text-greenmain')->col('!pr-0 col-md-3'),
-            _Select()->class('!mb-0')->options($this->getInputType()->getOperatorOptionsParsed())
-            ->name('operator_' . $ruleId)->default($rule->getOperator())
-            ->onChange(fn($e) => $e->post('searchstate.execute-custom-filterable-function', $this->ruleRowParams($ruleId, ['function' => 'setRuleOperator']))->withAllFormValues()->refresh($this->getContext()->refreshTargets()) &&
-                // The new input is rendered by that request: it is told what to refresh (the modal's table; none: the
-                // navbar's parts).
-                $e->post('searchstate.execute-custom-filterable-function', $this->ruleRowParams($ruleId, array_filter(['function' => 'setValueInput', 'refresh' => $this->getContext()->refreshTargetId()])))->withAllFormValues()
-                ->inPanel('input-panel-' . $ruleId)
-            )
-            ->overModal('operator' . \Str::random(5) . time())
-            ->class('!mb-0')->col('!p-0 col-md-3'),
-
-            _Panel(
-                $this->valueInput($rule->getOperator(), $ruleId, $rule->getValue()),
-            )->id('input-panel-' . $ruleId)->col('col-md-6'),
-        ];
-    }
-
-    protected function valueInput($operator, $ruleId, $value = null)
-    {
-        $value = $this->getInputType()->normalizeValue($value, $operator);
-
-        return $this->getInput($operator, $value)->name('value_' . $ruleId)
-            ->onChange(fn($e) => $e->post('searchstate.set-rule-value', $this->ruleRowParams($ruleId))->withAllFormValues()->refresh($this->getContext()->refreshTargets()))
-            ->class('!mb-0')
-            ->when($value !== null, fn($el) => $el->value($value));
-    }
-
-    /** The value is reshaped for the new operator (a scalar under BETWEEN failed the query with HY093). */
-    protected function setRuleOperator($ruleId)
-    {
-        $operator = $this->requestedOperator($ruleId);
-
-        if (!$operator) {
-            return;
-        }
-
-        $this->updateRule($ruleId, function($rule) use ($operator) {
-            $rule->setOperator($operator);
-            $rule->setValue($this->getInputType()->normalizeValue($rule->getValue(), $operator));
-
-            return $rule;
-        });
-    }
-
-    /** Runs next to setRuleOperator (same change event): reshapes the stored value itself instead of reading its result. */
-    protected function setValueInput($ruleId)
-    {
-        $rule = $this->getContext()->getStore()->getState()->findRule($ruleId);
-        $operator = $this->requestedOperator($ruleId);
-
-        if (!$rule || !$operator) {
-            return null;
-        }
-
-        return $this->valueInput($operator, $ruleId, $rule->getValue());
-    }
-
-    protected function requestedOperator($ruleId): ?OperatorEnum
-    {
-        // Scalars only: a crafted list cast to 1 (EQUALS_TO).
-        $posted = static::postedRuleField('operator_', $ruleId);
-        $operator = is_scalar($posted) ? OperatorEnum::tryFrom((int) $posted) : null;
-
-        return in_array($operator, $this->getInputType()->operatorOptions(), true) ? $operator : null;
     }
 
     /** The "all" option stands for every option: their ids (not their labels, which matched nothing). */
@@ -182,11 +123,15 @@ class FilterableColumn extends Filterable
         ], true);
     }
 
-    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null)
+    public function getInlineEditor($name, $value = null, $operator = null, $onApply = null, bool $inForm = false)
     {
+        if ($operator && !$operator->needsValue()) {
+            return null;
+        }
+
         [$options, $serverSearch] = $this->selectOptions($value);
 
-        return $this->getInputType()->inlineInput($name, $onApply, $value, $options, $operator, $serverSearch);
+        return $this->getInputType()->inlineInput($name, $onApply, $value, $options, $operator, $serverSearch, $inForm);
     }
 
     public function normalizeInlineValue($value, $operator = null)
@@ -232,19 +177,11 @@ class FilterableColumn extends Filterable
         $type = $this->getInputType();
         $operator = static::storedOperator($data) ?? $type->defaultOperator();
 
-        if (!in_array($operator, $type->operatorOptions(), true)) {
+        if (!in_array($operator, $this->operatorOptions(), true)) {
             throw new UnusableRuleData('invalid_operator', $operator->name);
         }
 
         return $this->getRuleInstance(['operator' => $operator, 'value' => $type->normalizeValue($data['value'] ?? null, $operator)]);
-    }
-
-    /** @param mixed $value the current value: capped option lists (relations) still include it */
-    public function getInput($operator = null, $value = null)
-    {
-        [$options, $serverSearch] = $this->selectOptions($value);
-
-        return $this->getInputType()?->input($options, $operator ?? $this->getInputType()->defaultOperator(), $serverSearch)->name('value');
     }
 
     /**
